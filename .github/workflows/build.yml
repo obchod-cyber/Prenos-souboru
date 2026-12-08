@@ -1,0 +1,46 @@
+name: Sestavit APK
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rozbalit projekt
+        run: |
+          if [ ! -f settings.gradle.kts ]; then
+            ZIP=$(ls *.zip 2>/dev/null | sort -V | tail -n 1)
+            if [ -z "$ZIP" ]; then echo "Nenalezen ZIP"; exit 1; fi
+            unzip -o -q "$ZIP" -d _src
+            DIR=$(dirname "$(find _src -name settings.gradle.kts | head -n 1)")
+            shopt -s dotglob
+            cp -r "$DIR"/* .
+          fi
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Sestavit
+        run: gradle assembleRelease --no-daemon --stacktrace
+
+      - name: Pojmenovat APK
+        run: |
+          VER=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
+          mkdir -p vystup
+          cp app/build/outputs/apk/release/app-release.apk "vystup/MolvisPrenos-$VER.apk"
+          echo "VER=$VER" >> "$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MolvisPrenos-${{ env.VER }}
+          path: vystup/*.apk
